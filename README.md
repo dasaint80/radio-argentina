@@ -8,6 +8,10 @@ An Android app for listening to Argentine radio stations while driving, with And
 - Shows the current song for stations that send titles (ICY metadata).
 - The car or headset play button resumes the last station.
 
+## Download
+
+**Android:** get the APK from the [latest release](https://github.com/dasaint80/radio-argentina/releases/latest). It needs Android 8.0 or later.
+
 ## Windows / web version
 
 **https://dasaint80.github.io/radio-argentina/** is the same station list, search, provinces and favorites in the browser. To install it as a Windows app, open it in Edge or Chrome and click **Install app** (or use the install icon in the address bar). It gets its own window and Start menu entry, with no admin rights needed. Media keys and the Windows media controls work.
