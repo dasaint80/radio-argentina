@@ -32,6 +32,8 @@ gradle assembleRelease
 
 The APK is written to `app/build/outputs/apk/release/`. Without the `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` environment variables, it is signed with the debug key.
 
+Published APKs are built with `bash build-release.sh`, which signs with the release key. The key is kept outside this repo, and the build fails rather than falling back to the debug key. Release APKs from 0.1.2 on are signed with the certificate whose SHA-256 is `11:18:EE:79:6B:C3:37:2B:D8:CF:17:A1:94:B6:6B:E0:F8:C3:09:7E:A7:B4:AE:80:61:D5:4B:64:BA:34:D1:E2`.
+
 ## Android Auto with a sideloaded APK
 
 Android Auto only lists apps from the Play Store unless you enable unknown sources:

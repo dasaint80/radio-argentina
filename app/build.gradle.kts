@@ -8,6 +8,10 @@ plugins {
 // Without them the release build is signed with the debug key so a build still produces an APK.
 val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { file(it) }
 val hasReleaseKey = keystoreFile?.exists() == true && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrEmpty()
+// build-release.sh sets this so a published APK can never fall back to the debug key by accident.
+if (System.getenv("REQUIRE_RELEASE_KEY") == "1" && !hasReleaseKey) {
+    throw GradleException("Release key required but ANDROID_KEYSTORE_FILE / ANDROID_KEYSTORE_PASSWORD are missing or wrong.")
+}
 
 android {
     namespace = "com.radioargentina.app"
@@ -17,9 +21,9 @@ android {
         applicationId = "com.radioargentina.app"
         minSdk = 26
         targetSdk = 35
-        val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionCode = run
-        versionName = "0.1.$run"
+        // Raise both for every published APK (versionCode must always go up).
+        versionCode = 2
+        versionName = "0.1.2"
     }
 
     signingConfigs {
