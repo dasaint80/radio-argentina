@@ -2,7 +2,7 @@
 
 An Android app for listening to Argentine radio stations while driving, with Android Auto support.
 
-- About 1,200 stations from the free [Radio Browser](https://www.radio-browser.info) directory. You can search them, browse by province, and keep favorites and recently played stations.
+- A curated list of Argentine stations whose streams are tested before they're added. It's in [`web/stations.json`](web/stations.json). You can search them, browse by province, and keep favorites and recently played stations.
 - **Android Auto:** Favorites, Popular, Provinces and Recent tabs, search, and voice requests ("play Radio Mitre on Radio Argentina"). Next and previous on the steering wheel move through the list you picked the station from.
 - **Built for driving:** it keeps retrying through dead zones for about 10 minutes, rejoins a station when its server drops the connection, and uses the saved station list so a weak signal doesn't hold up playback.
 - Shows the current song for stations that send titles (ICY metadata).
@@ -17,8 +17,14 @@ An Android app for listening to Argentine radio stations while driving, with And
 **https://dasaint80.github.io/radio-argentina/** is the same station list, search, provinces and favorites in the browser. To install it as a Windows app, open it in Edge or Chrome and click **Install app** (or use the install icon in the address bar). It gets its own window and Start menu entry, with no admin rights needed. Media keys and the Windows media controls work.
 
 - Keys: Space plays or pauses, N and P change station, / searches.
-- Browsers block insecure `http://` streams on secure pages, so about 150 stations are Android-only.
+- Browsers block insecure `http://` streams on secure pages, so any such stations are Android-only.
 - Browsers can't read song titles from these streams.
+
+## Station list
+
+Both apps load `stations.json` from this site (https://dasaint80.github.io/radio-argentina/stations.json), so stations can be fixed or added without a new APK. The APK also ships with a copy in `app/src/main/assets/stations.json` for its first start and for when it's offline.
+
+Each entry looks like this: `{ "id", "name", "url", "logo", "province", "band", "hls", "rank" }`. `rank` orders the Popular tab, with higher being more popular. The stations and their stream links come from [myradioenvivo.ar](https://myradioenvivo.ar/), and provinces are matched against the listings on [radios-argentinas.org](https://www.radios-argentinas.org/). Every stream is checked before it goes in.
 
 The code is in [`web/`](web/) and is plain HTML, CSS and JavaScript, plus [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0) for HLS streams. Every push to `web/` is deployed by `.github/workflows/pages.yml`. To try it locally, run `python -m http.server --directory web`.
 
@@ -43,10 +49,10 @@ Android Auto only lists apps from the Play Store unless you enable unknown sourc
 
 ## Code
 
-- `Radio.kt`: the station catalogue (Radio Browser API with an on-disk cache), search, favorites and recently played.
+- `Radio.kt`: the station catalogue (`stations.json` with an on-disk cache and a bundled copy), search, favorites and recently played.
 - `PlaybackService.kt`: a Media3 `MediaLibraryService` that does playback, reconnecting, song titles, and the browse tree and search for Android Auto.
 - `MainActivity.kt` and `ui/RadioScreen.kt`: the phone UI (Jetpack Compose).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Station data comes from Radio Browser, which is open data.
+MIT. See [LICENSE](LICENSE). The MIT licence covers the app's code. The stations' names, logos and streams belong to the broadcasters.

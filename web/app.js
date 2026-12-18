@@ -1,11 +1,10 @@
 "use strict";
 
 // Radio Argentina for the browser / Windows (installable web app).
-// Stations come from the Radio Browser directory (https://www.radio-browser.info).
+// Stations come from the app's own list, stations.json, next to this file.
 
-const MIRRORS = ["de1", "de2", "fi1"].map((h) => `https://${h}.api.radio-browser.info`);
-const CACHE_KEY = "ra.stations.v1";
-const CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
+const STATIONS_URL = "stations.json";
+const CACHE_KEY = "ra.stations.v2";
 const POPULAR_MAX = 100;
 const RECENT_MAX = 15;
 const OTHER = "Other / unknown";
@@ -64,52 +63,35 @@ function fold(s) {
   return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 }
 
-/** Keeps only what the app needs; drops http-only streams, which browsers block on https pages. */
+/**
+ * Reads stations.json ({ stations: [{ id, name, url, logo, province, band, hls, rank }] }).
+ * Drops http-only streams, which browsers block on https pages (the Android app plays them).
+ */
 function parse(raw) {
-  const seen = new Set();
+  const list = Array.isArray(raw) ? raw : raw.stations || [];
   const out = [];
   let http = 0;
-  for (const o of raw) {
-    const url = (o.url_resolved || o.url || "").trim();
+  for (const o of list) {
+    const url = (o.url || "").trim();
     const name = (o.name || "").trim();
-    if (!o.stationuuid || !name || !url) continue;
+    if (!o.id || !name || !url) continue;
     if (url.startsWith("http:")) { http++; continue; }
-    if (!url.startsWith("https:") || seen.has(url.toLowerCase())) continue;
-    seen.add(url.toLowerCase());
-    const codec = (o.codec || "").trim();
+    if (!url.startsWith("https:")) continue;
     out.push({
-      id: o.stationuuid,
+      id: o.id,
       name,
       url,
-      favicon: (o.favicon || "").startsWith("https:") ? o.favicon : "",
-      province: (o.state || "").trim(),
-      codec: codec.toUpperCase() === "UNKNOWN" ? "" : codec,
-      bitrate: o.bitrate | 0,
-      hls: o.hls === 1 || /\.m3u8(\?|$)/i.test(url),
-      clicks: o.clickcount | 0,
-      tags: o.tags || "",
+      favicon: (o.logo || "").startsWith("https:") ? o.logo : "",
+      province: (o.province || "").trim(),
+      codec: (o.band || "").trim(),
+      bitrate: 0,
+      hls: !!o.hls || /\.m3u8(\?|$)/i.test(url),
+      clicks: o.rank | 0,
+      tags: "",
     });
   }
   out.sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
   return { stations: out, http };
-}
-
-async function fetchJson(path) {
-  let last;
-  for (const base of [...MIRRORS].sort(() => Math.random() - 0.5)) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 20000);
-    try {
-      const res = await fetch(base + path, { signal: ctl.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (e) {
-      last = e;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw last;
 }
 
 async function refreshStations() {
@@ -117,8 +99,12 @@ async function refreshStations() {
   state.loading = true;
   renderTop();
   try {
-    const raw = await fetchJson("/json/stations/search?countrycode=AR&hidebroken=true&limit=5000");
-    const { stations, http } = parse(raw);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    const res = await fetch(STATIONS_URL, { cache: "no-cache", signal: ctl.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { stations, http } = parse(await res.json());
     if (stations.length) {
       state.stations = stations;
       state.hiddenHttp = http;
@@ -135,30 +121,33 @@ async function refreshStations() {
   }
 }
 
-/** Shows the cached list at once; refreshes in the background when it is a day old. */
+/** Shows the saved list at once, then fetches the current one (it's small). */
 function loadStations() {
   const cached = readJson(CACHE_KEY, null);
   if (cached?.stations?.length) {
     state.stations = cached.stations;
     state.hiddenHttp = cached.http | 0;
+    refreshSaved();
     renderAll();
-    if (Date.now() - cached.at > CACHE_MAX_AGE) refreshStations();
-  } else {
-    refreshStations();
   }
+  refreshStations();
 }
 
-/** Keeps saved stations' stream links current when the directory changes them. */
+/**
+ * Points saved stations at the current list: same id, else same stream, else same name.
+ * Saved stations that are no longer listed are dropped.
+ */
 function refreshSaved() {
+  const norm = (u) => u.replace(/\/+$/, "").toLowerCase();
   const byId = new Map(state.stations.map((s) => [s.id, s]));
-  state.favorites = state.favorites.map((s) => byId.get(s.id) || s);
-  state.recent = state.recent.map((s) => byId.get(s.id) || s);
+  const byUrl = new Map(state.stations.map((s) => [norm(s.url), s]));
+  const byName = new Map(state.stations.map((s) => [fold(s.name), s]));
+  const match = (s) => byId.get(s.id) || byUrl.get(norm(s.url || "")) || byName.get(fold(s.name || ""));
+  const dedupe = (list) => list.filter((s, i) => list.findIndex((t) => t.id === s.id) === i);
+  state.favorites = dedupe(state.favorites.map(match).filter(Boolean));
+  state.recent = dedupe(state.recent.map(match).filter(Boolean));
   writeJson("ra.favorites", state.favorites);
   writeJson("ra.recent", state.recent);
-}
-
-function countClick(s) {
-  fetch(`${MIRRORS[0]}/json/url/${encodeURIComponent(s.id)}`).catch(() => {});
 }
 
 // ---- lists ---------------------------------------------------------------------------------
@@ -324,7 +313,6 @@ function startCurrent() {
   everPlayed = false;
   attach();
   markPlayed(s);
-  countClick(s);
   updateMediaSession();
   renderPlayer();
   highlightRows();
@@ -452,7 +440,7 @@ function renderList() {
   });
   if (state.tab === "all" && !state.query.trim() && state.hiddenHttp) {
     rows.push(el("div", { class: "empty" },
-      `${state.hiddenHttp} more stations only offer insecure (http) streams, which browsers block, so they're not listed.`));
+      `${state.hiddenHttp} more stations only offer insecure (http) streams, which browsers block. They're in the Android app.`));
   }
   main.replaceChildren(...rows);
 }

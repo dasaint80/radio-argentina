@@ -219,7 +219,6 @@ class PlaybackService : MediaLibraryService() {
             if (player.playbackState == Player.STATE_IDLE && player.playerError != null) player.prepare()
             val station = item?.let { stationIdOf(it.mediaId) }?.let { Radio.byId(it) } ?: return
             Radio.markPlayed(station)
-            scope.launch { Radio.countClick(station) }
         }
     }
 

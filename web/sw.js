@@ -1,12 +1,13 @@
 // Caches the app's own files so it opens instantly and works as an installed app.
 // Streams and the station directory are cross-origin and never touched here.
-const CACHE = "radio-ar-v1";
+const CACHE = "radio-ar-v2";
 const FILES = [
   "./",
   "index.html",
   "style.css",
   "app.js",
   "manifest.webmanifest",
+  "stations.json",
   "vendor/hls.light.min.js",
   "icons/icon-192.png",
   "icons/icon-512.png",
@@ -24,12 +25,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Network first (so updates show up), cached copy when offline.
+// Network first, revalidating with the server (so updates show up at once), cached copy when offline.
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

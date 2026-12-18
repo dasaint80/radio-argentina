@@ -14,28 +14,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.text.Normalizer
 
 /**
  * Station catalogue, favourites and recently played, shared by the phone UI and the playback
- * service (same process). Stations come from the Radio Browser API and are cached on disk so
- * the app starts instantly and still works with a weak signal.
+ * service (same process). The station list is the app's own stations.json, published with the
+ * web version on GitHub Pages so it can be fixed without a new APK. A copy ships inside the APK
+ * and the last download is cached on disk, so the app starts instantly and works offline.
  */
 object Radio {
     private const val TAG = "Radio"
-    const val USER_AGENT = "RadioArgentinaAndroid/0.1"
+    const val USER_AGENT = "RadioArgentinaAndroid/0.2"
     private const val CACHE_MAX_AGE_MS = 24L * 60 * 60 * 1000
     private const val RECENT_MAX = 15
     private const val POPULAR_MAX = 100
-    private val MIRRORS = listOf(
-        "de1.api.radio-browser.info",
-        "de2.api.radio-browser.info",
-        "fi1.api.radio-browser.info",
-    )
+    private const val RETRY_GAP_MS = 5L * 60 * 1000
+    @Volatile private var lastAttempt = 0L
+    private const val STATIONS_URL = "https://dasaint80.github.io/radio-argentina/stations.json"
+    private const val BUNDLED = "stations.json" // app/src/main/assets
 
     // List ids used by the phone UI and by Android Auto's browse tree.
     const val LIST_FAV = "fav"
@@ -64,7 +64,7 @@ object Radio {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    private val cacheFile get() = File(appContext.filesDir, "stations.json")
+    private val cacheFile get() = File(appContext.filesDir, "stations-v2.json")
 
     fun init(context: Context) {
         if (::appContext.isInitialized) return
@@ -85,12 +85,19 @@ object Radio {
                     runCatching { _stations.value = parse(cacheFile.readText()) }
                         .onFailure { Log.w(TAG, "bad cache", it) }
                 }
+                if (_stations.value.isEmpty()) {
+                    runCatching {
+                        _stations.value = parse(appContext.assets.open(BUNDLED).bufferedReader().use { it.readText() })
+                    }.onFailure { Log.w(TAG, "bad bundled list", it) }
+                }
+                if (_stations.value.isNotEmpty()) withContext(Dispatchers.Main) { refreshSaved(_stations.value) }
             }
         }
         if (force || _stations.value.isEmpty()) {
             refresh(force)
-        } else if (System.currentTimeMillis() - cacheFile.lastModified() > CACHE_MAX_AGE_MS &&
-            !refreshMutex.isLocked
+        } else if ((!cacheFile.exists() || System.currentTimeMillis() - cacheFile.lastModified() > CACHE_MAX_AGE_MS) &&
+            !refreshMutex.isLocked &&
+            System.currentTimeMillis() - lastAttempt > RETRY_GAP_MS // don't hammer a dead connection
         ) {
             background.launch { refresh(force = true) }
         }
@@ -99,10 +106,11 @@ object Radio {
 
     private suspend fun refresh(force: Boolean) = refreshMutex.withLock {
         if (!force && _stations.value.isNotEmpty()) return@withLock // loaded while we waited
+        lastAttempt = System.currentTimeMillis()
         _loading.value = true
         try {
             val (body, list) = withContext(Dispatchers.IO) {
-                val text = fetch("/json/stations/search?countrycode=AR&hidebroken=true&limit=5000")
+                val text = fetch(STATIONS_URL)
                 text to parse(text)
             }
             if (list.isNotEmpty()) {
@@ -122,7 +130,8 @@ object Radio {
     }
 
     private fun parse(body: String): List<Station> {
-        val arr = JSONArray(body)
+        val trimmed = body.trimStart()
+        val arr = if (trimmed.startsWith("{")) JSONObject(trimmed).getJSONArray("stations") else JSONArray(trimmed)
         val seenUrls = HashSet<String>()
         val out = ArrayList<Station>(arr.length())
         for (i in 0 until arr.length()) {
@@ -133,30 +142,17 @@ object Radio {
         return out
     }
 
-    private fun fetch(path: String): String {
-        var last: Exception? = null
-        for (host in MIRRORS.shuffled()) {
-            try {
-                val conn = URL("https://$host$path").openConnection() as HttpURLConnection
-                conn.setRequestProperty("User-Agent", USER_AGENT)
-                conn.connectTimeout = 10_000
-                conn.readTimeout = 30_000
-                try {
-                    if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode} from $host")
-                    return conn.inputStream.bufferedReader().use { it.readText() }
-                } finally {
-                    conn.disconnect()
-                }
-            } catch (e: Exception) {
-                last = e
-            }
+    private fun fetch(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.setRequestProperty("User-Agent", USER_AGENT)
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 30_000
+        try {
+            if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
         }
-        throw last ?: IllegalStateException("no mirrors")
-    }
-
-    /** Tells Radio Browser a station was played (their popularity ranking relies on this). */
-    suspend fun countClick(station: Station) = withContext(Dispatchers.IO) {
-        runCatching { fetch("/json/url/" + URLEncoder.encode(station.id, "UTF-8")) }
     }
 
     // ---- lists -------------------------------------------------------------------------------
@@ -229,11 +225,20 @@ object Radio {
 
     fun lastPlayed(): Station? = prefs.getString("last", null)?.let { byId(it) }
 
-    /** Keeps saved stations' stream URLs current when the directory changes them. */
+    /**
+     * Points saved stations at the current list: same id, else same stream, else same name.
+     * Saved stations that are no longer in the list are dropped.
+     */
     private fun refreshSaved(fresh: List<Station>) {
-        val map = fresh.associateBy { it.id }
-        _favorites.value = _favorites.value.map { map[it.id] ?: it }
-        _recent.value = _recent.value.map { map[it.id] ?: it }
+        val byId = fresh.associateBy { it.id }
+        val byUrl = fresh.associateBy { it.url.trimEnd('/').lowercase() }
+        val byName = fresh.associateBy { fold(it.name) }
+        fun match(s: Station) = byId[s.id] ?: byUrl[s.url.trimEnd('/').lowercase()] ?: byName[fold(s.name)]
+        val oldLast = prefs.getString("last", null)
+        val oldLastStation = (_recent.value + _favorites.value).firstOrNull { it.id == oldLast }
+        _favorites.value = _favorites.value.mapNotNull(::match).distinctBy { it.id }
+        _recent.value = _recent.value.mapNotNull(::match).distinctBy { it.id }
+        prefs.edit().putString("last", oldLastStation?.let(::match)?.id).apply()
         writeList("favorites", _favorites.value)
         writeList("recent", _recent.value)
     }
