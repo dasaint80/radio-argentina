@@ -8,6 +8,16 @@ An Android app for listening to Argentine radio stations while driving, with And
 - Shows the current song for stations that send titles (ICY metadata).
 - The car or headset play button resumes the last station.
 
+## Windows / web version
+
+**https://dasaint80.github.io/radio-argentina/** is the same station list, search, provinces and favorites in the browser. To install it as a Windows app, open it in Edge or Chrome and click **Install app** (or use the install icon in the address bar). It gets its own window and Start menu entry, with no admin rights needed. Media keys and the Windows media controls work.
+
+- Keys: Space plays or pauses, N and P change station, / searches.
+- Browsers block insecure `http://` streams on secure pages, so about 150 stations are Android-only.
+- Browsers can't read song titles from these streams.
+
+The code is in [`web/`](web/) and is plain HTML, CSS and JavaScript, plus [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0) for HLS streams. Every push to `web/` is deployed by `.github/workflows/pages.yml`. To try it locally, run `python -m http.server --directory web`.
+
 ## Build
 
 Requires JDK 17, Gradle 8.11.1 and the Android SDK (platform 35, build-tools 35). Point `local.properties` at your SDK, for example `sdk.dir=C\:\\Android\\sdk`, then run:

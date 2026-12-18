@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radio Argentina</title>
+  <meta name="description" content="Listen to Argentine radio stations.">
+  <meta name="theme-color" content="#0E1621">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/hls.light.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Radio Argentina</h1>
+    <button id="install" class="ghost" hidden>Install app</button>
+    <button id="refresh" class="icon" title="Refresh station list" aria-label="Refresh station list">⟳</button>
+  </header>
+
+  <div class="search">
+    <input id="query" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
+  </div>
+
+  <nav id="tabs" class="chips" aria-label="Lists"></nav>
+  <nav id="provinces" class="chips" aria-label="Provinces" hidden></nav>
+
+  <main id="list" aria-live="polite"></main>
+
+  <footer class="player">
+    <img id="art" alt="" hidden>
+    <div class="now">
+      <div id="np-station">Pick a station</div>
+      <div id="np-line"></div>
+    </div>
+    <div class="controls">
+      <button id="prev" class="icon big" title="Previous station (P)" aria-label="Previous station" disabled>⏮</button>
+      <button id="toggle" class="play" title="Play / pause (Space)" aria-label="Play">▶</button>
+      <button id="next" class="icon big" title="Next station (N)" aria-label="Next station" disabled>⏭</button>
+    </div>
+    <input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume" title="Volume">
+  </footer>
+
+  <audio id="audio" preload="none"></audio>
+</body>
+</html>
