@@ -1,0 +1,32 @@
+# Radio Argentina
+
+An Android app for listening to Argentine radio stations while driving, with Android Auto support.
+
+- About 1,200 stations from the free [Radio Browser](https://www.radio-browser.info) directory. You can search them, browse by province, and keep favorites and recently played stations.
+- **Android Auto:** Favorites, Popular, Provinces and Recent tabs, search, and voice requests ("play Radio Mitre on Radio Argentina"). Next and previous on the steering wheel move through the list you picked the station from.
+- **Built for driving:** it keeps retrying through dead zones for about 10 minutes, rejoins a station when its server drops the connection, and uses the saved station list so a weak signal doesn't hold up playback.
+- Shows the current song for stations that send titles (ICY metadata).
+- The car or headset play button resumes the last station.
+
+## Build
+
+Requires JDK 17, Gradle 8.11.1 and the Android SDK (platform 35, build-tools 35). Point `local.properties` at your SDK, for example `sdk.dir=C\:\\Android\\sdk`, then run:
+
+```
+gradle assembleRelease
+```
+
+The APK is written to `app/build/outputs/apk/release/`. Without the `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` environment variables, it is signed with the debug key.
+
+## Android Auto with a sideloaded APK
+
+Android Auto only lists apps from the Play Store unless you enable unknown sources:
+
+1. In Android Auto's settings, tap the version number until developer mode turns on.
+2. From the ⋮ menu, open **Developer settings** and turn on **Unknown sources**.
+
+## Code
+
+- `Radio.kt`: the station catalogue (Radio Browser API with an on-disk cache), search, favorites and recently played.
+- `PlaybackService.kt`: a Media3 `MediaLibraryService` that does playback, reconnecting, song titles, and the browse tree and search for Android Auto.
+- `MainActivity.kt` and `ui/RadioScreen.kt`: the phone UI (Jetpack Compose).

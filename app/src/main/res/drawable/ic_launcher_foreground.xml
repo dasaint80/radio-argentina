@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light-blue / white / light-blue bands with a sun and a radio wave mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0,40h108v28h-108z" />
+    <path android:fillColor="#FFF6B40E" android:pathData="M54,54m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path
+        android:pathData="M38,38a22,22 0,0 0,0 32M70,38a22,22 0,0 1,0 32M31,31a32,32 0,0 0,0 46M77,31a32,32 0,0 1,0 46"
+        android:strokeWidth="4"
+        android:strokeColor="#FF0E1621"
+        android:strokeLineCap="round" />
+</vector>
