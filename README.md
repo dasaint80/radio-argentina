@@ -30,3 +30,7 @@ Android Auto only lists apps from the Play Store unless you enable unknown sourc
 - `Radio.kt`: the station catalogue (Radio Browser API with an on-disk cache), search, favorites and recently played.
 - `PlaybackService.kt`: a Media3 `MediaLibraryService` that does playback, reconnecting, song titles, and the browse tree and search for Android Auto.
 - `MainActivity.kt` and `ui/RadioScreen.kt`: the phone UI (Jetpack Compose).
+
+## License
+
+MIT. See [LICENSE](LICENSE). Station data comes from Radio Browser, which is open data.
